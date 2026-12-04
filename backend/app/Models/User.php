@@ -16,6 +16,14 @@ class User extends Authenticatable
 {
     use HasApiTokens, HasFactory, Notifiable, SoftDeletes;
 
+    /**
+     * Why: the database default is not loaded back onto a freshly created model, so role stayed null
+     *      and serializing a newly registered user failed after the row was already saved.
+     */
+    protected $attributes = [
+        'role' => UserRole::USER->value,
+    ];
+
     protected $fillable = [
         'name',
         'email',
