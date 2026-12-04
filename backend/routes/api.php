@@ -96,6 +96,8 @@ Route::prefix('v1')->group(function () {
             Route::patch('users/{id}/role', [Admin\UserController::class, 'updateRole'])->middleware('super_admin');
             Route::delete('users/{id}', [Admin\UserController::class, 'destroy']);
             Route::get('products', [Admin\ProductController::class, 'index']);
+            Route::patch('products/{id}', [Admin\ProductController::class, 'update']);
+            Route::patch('products/{id}/restore', [Admin\ProductController::class, 'restore']);
             Route::patch('products/{id}/approve', [Admin\ProductController::class, 'approve']);
             Route::patch('products/{id}/reject', [Admin\ProductController::class, 'reject']);
             Route::delete('products/{id}', [Admin\ProductController::class, 'destroy']);

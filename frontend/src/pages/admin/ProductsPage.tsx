@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import api from '@/lib/api'
+import { parsePrice, pricePreview } from '@/lib/price'
 import toast from 'react-hot-toast'
-import { ShieldCheck, CheckCircle, XCircle, Package, Filter, Trash2 } from 'lucide-react'
+import { ShieldCheck, CheckCircle, XCircle, Package, Filter, Trash2, Pencil, RotateCcw } from 'lucide-react'
 
 const DELETE_CONFIRM_MESSAGE = 'Bu ürünü silmek istediğinize emin misiniz?'
 
@@ -51,6 +52,30 @@ export default function AdminProductsPage() {
     mutationFn: (id: number) => api.delete(`/admin/products/${id}`),
     onSuccess: () => { toast.success('Ürün silindi.'); qc.invalidateQueries({ queryKey: ['admin-products'] }) },
     onError: (err: any) => toast.error(err.response?.data?.message || 'İşlem başarısız.'),
+  })
+
+  const [editing, setEditing] = useState<{ id: number; name: string; description: string; price: string; discounted_price: string; stock: string } | null>(null)
+
+  const showError = (err: any) => {
+    const errors = err.response?.data?.errors
+    if (errors) Object.values(errors).flat().forEach((m: any) => toast.error(String(m)))
+    else toast.error(err.response?.data?.message || 'İşlem başarısız.')
+  }
+
+  const save = useMutation({
+    mutationFn: ({ id, ...form }: NonNullable<typeof editing>) => api.patch(`/admin/products/${id}`, {
+      ...form,
+      price: parsePrice(form.price),
+      discounted_price: form.discounted_price ? parsePrice(form.discounted_price) : null,
+    }),
+    onSuccess: () => { toast.success('Ürün güncellendi.'); setEditing(null); qc.invalidateQueries({ queryKey: ['admin-products'] }) },
+    onError: showError,
+  })
+
+  const restore = useMutation({
+    mutationFn: (id: number) => api.patch(`/admin/products/${id}/restore`),
+    onSuccess: () => { toast.success('Ürün yeniden yayında ✓'); qc.invalidateQueries({ queryKey: ['admin-products'] }) },
+    onError: showError,
   })
 
   const confirmDelete = (id: number) => {
@@ -183,6 +208,22 @@ export default function AdminProductsPage() {
                 {status === 'deleted' && (
                   <span style={{ marginRight: 'auto', fontSize: 11, fontWeight: 700, color: '#64748b', background: '#f1f5f9', padding: '5px 12px', borderRadius: 999 }}>🗑 Silinmiş</span>
                 )}
+                {status === 'deleted' && (
+                  <>
+                    <button onClick={() => setEditing({
+                      id: p.id, name: p.name ?? '', description: p.description ?? '',
+                      price: String(p.price ?? ''), discounted_price: String(p.discounted_price ?? ''), stock: String(p.stock ?? 0),
+                    })}
+                      style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '9px 16px', background: '#eff6ff', border: '1.5px solid #bfdbfe', borderRadius: 10, cursor: 'pointer', color: '#0F5EA8', fontSize: 12, fontWeight: 700 }}>
+                      <Pencil style={{ width: 14, height: 14 }} /> Düzenle
+                    </button>
+                    <button onClick={() => { if (window.confirm(`${p.name} yeniden yayına alınsın mı?`)) restore.mutate(p.id) }}
+                      disabled={restore.isPending}
+                      style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '9px 16px', background: '#ecfdf5', border: '1.5px solid #a7f3d0', borderRadius: 10, cursor: 'pointer', color: '#059669', fontSize: 12, fontWeight: 700 }}>
+                      <RotateCcw style={{ width: 14, height: 14 }} /> Yayına Al
+                    </button>
+                  </>
+                )}
                 {status !== 'deleted' && <button onClick={() => confirmDelete(p.id)}
                   disabled={remove.isPending}
                   aria-label={`${p.name} ürününü sil`}
@@ -197,6 +238,42 @@ export default function AdminProductsPage() {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {editing && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 100, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+          <form className="card" style={{ width: '100%', maxWidth: 480, maxHeight: '90vh', overflowY: 'auto', padding: 28, display: 'flex', flexDirection: 'column', gap: 12 }}
+            onSubmit={e => { e.preventDefault(); save.mutate(editing) }}>
+            <h3 style={{ fontSize: 17, fontWeight: 800, color: '#1a1a2e' }}>Ürünü Düzenle</h3>
+            <label style={{ fontSize: 12, fontWeight: 700, color: '#64748b' }}>Ürün Adı
+              <input className="field" required value={editing.name} onChange={e => setEditing({ ...editing, name: e.target.value })} />
+            </label>
+            <label style={{ fontSize: 12, fontWeight: 700, color: '#64748b' }}>Açıklama
+              <textarea className="field" required rows={4} value={editing.description} onChange={e => setEditing({ ...editing, description: e.target.value })} />
+            </label>
+            {([['price', 'Satış Fiyatı (₺)'], ['discounted_price', 'İndirimli Fiyat (₺)']] as const).map(([key, label]) => (
+              <label key={key} style={{ fontSize: 12, fontWeight: 700, color: '#64748b' }}>{label}
+                <input className="field" inputMode="decimal" required={key === 'price'} value={editing[key]}
+                  onChange={e => setEditing({ ...editing, [key]: e.target.value })} />
+                <span style={{ fontSize: 11, fontWeight: 400 }}>{pricePreview(editing[key])}</span>
+              </label>
+            ))}
+            <label style={{ fontSize: 12, fontWeight: 700, color: '#64748b' }}>Stok
+              <input className="field" type="number" min="0" required value={editing.stock} onChange={e => setEditing({ ...editing, stock: e.target.value })} />
+            </label>
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 8 }}>
+              <button type="button" onClick={() => setEditing(null)}
+                style={{ padding: '10px 18px', background: '#f8fafc', border: '1.5px solid #e2e8f0', borderRadius: 10, fontSize: 13, fontWeight: 600, color: '#64748b', cursor: 'pointer' }}>
+                İptal
+              </button>
+              <button type="submit"
+                disabled={save.isPending || Number.isNaN(parsePrice(editing.price)) || (!!editing.discounted_price && Number.isNaN(parsePrice(editing.discounted_price)))}
+                style={{ padding: '10px 18px', background: '#0F5EA8', color: '#fff', border: 'none', borderRadius: 10, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
+                {save.isPending ? 'Kaydediliyor...' : 'Kaydet'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

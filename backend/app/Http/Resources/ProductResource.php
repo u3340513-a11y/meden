@@ -14,7 +14,7 @@ class ProductResource extends JsonResource
             'name' => $this->name,
             'slug' => $this->slug,
             'description' => $this->when(
-                !preg_match('#/products$#', $request->path()),
+                !preg_match('#/products$#', $request->path()) || $request->input('status') === 'deleted',
                 fn () => $this->description
             ),
             'price' => $this->price,
