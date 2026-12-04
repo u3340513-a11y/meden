@@ -28,7 +28,9 @@ export default function UsersPage() {
   const [page, setPage] = useState(1)
   const [editing, setEditing] = useState<{ id: number; name: string; email: string; phone: string } | null>(null)
   const qc = useQueryClient()
-  const isSuperAdmin = useAuthStore(s => s.user?.role === 'super_admin')
+  const me = useAuthStore(s => s.user)
+  // Admins manage members only; super admins manage everyone (mirrors the API rule).
+  const canManage = (u: { role: string }) => me?.role === 'super_admin' || u.role === 'user'
 
   const showError = (err: any) => {
     const errors = err.response?.data?.errors
@@ -91,7 +93,7 @@ export default function UsersPage() {
                   <th style={TH}>E-posta</th>
                   <th style={TH}>Rol</th>
                   <th style={TH}>Kayıt Tarihi</th>
-                  {isSuperAdmin && <th style={TH}>İşlemler</th>}
+                  <th style={TH}>İşlemler</th>
                 </tr>
               </thead>
               <tbody>
@@ -132,22 +134,20 @@ export default function UsersPage() {
                     <td style={{ padding: '14px 16px', fontSize: 13, color: '#64748b' }}>
                       {new Date(user.created_at).toLocaleDateString('tr-TR', { day: '2-digit', month: 'short', year: 'numeric' })}
                     </td>
-                    {isSuperAdmin && (
-                      <td style={{ padding: '14px 16px', whiteSpace: 'nowrap' }}>
-                        <button aria-label={`${user.name} kullanıcısını düzenle`}
+                    <td style={{ padding: '14px 16px', whiteSpace: 'nowrap' }}>
+                        {(canManage(user) || user.id === me?.id) && <button aria-label={`${user.name} kullanıcısını düzenle`}
                           onClick={() => setEditing({ id: user.id, name: user.name ?? '', email: user.email ?? '', phone: user.phone ?? '' })}
                           style={{ ...ACTION, color: '#0F5EA8', background: '#eff6ff' }}>
                           <Pencil style={{ width: 14, height: 14 }} />
-                        </button>
-                        {user.role !== 'super_admin' && (
+                        </button>}
+                        {user.role !== 'super_admin' && canManage(user) && (
                           <button aria-label={`${user.name} kullanıcısını sil`} disabled={remove.isPending}
                             onClick={() => { if (window.confirm(`${user.name} silinsin mi? Ürünleri de yayından kalkar.`)) remove.mutate(user.id) }}
                             style={{ ...ACTION, color: '#dc2626', background: '#fff5f5', marginLeft: 8 }}>
                             <Trash2 style={{ width: 14, height: 14 }} />
                           </button>
                         )}
-                      </td>
-                    )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
