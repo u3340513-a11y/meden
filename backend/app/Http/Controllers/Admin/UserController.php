@@ -7,6 +7,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Repositories\Contracts\UserRepositoryInterface;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class UserController extends Controller
 {
@@ -34,9 +36,16 @@ class UserController extends Controller
     public function update(Request $request, int $id)
     {
         $user = $this->userRepository->findOrFail($id);
+        if (is_string($request->phone)) {
+            $request->merge(['phone' => preg_replace('/[\s\-().]/', '', $request->phone)]);
+        }
         $data = $request->validate([
-            'name' => ['sometimes', 'string', 'max:100'],
-            'phone' => ['nullable', 'string', 'max:20'],
+            'name' => ['sometimes', 'required', 'string', 'max:100'],
+            'email' => ['sometimes', 'required', 'email', 'max:191', Rule::unique('users', 'email')->ignore($user->id)],
+            'phone' => ['nullable', 'string', 'max:20', Rule::unique('users', 'phone')->ignore($user->id)],
+        ], [
+            'email.unique' => 'Bu e-posta adresi zaten kullanılıyor.',
+            'phone.unique' => 'Bu cep telefonu numarası zaten kullanılıyor.',
         ]);
         $this->userRepository->update($user, $data);
         return $this->success(message: 'Kullanıcı güncellendi.');
@@ -58,7 +67,12 @@ class UserController extends Controller
         if ($user->isSuperAdmin()) {
             return $this->error('Süper admin silinemez.', 403);
         }
-        $user->delete();
+        // Soft delete keeps order history; tokens and listings must go so the account is really closed.
+        DB::transaction(function () use ($user) {
+            $user->tokens()->delete();
+            $user->products()->delete();
+            $user->delete();
+        });
         return $this->success(message: 'Kullanıcı silindi.');
     }
 }

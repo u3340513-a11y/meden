@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import api from '@/lib/api'
+import { parsePrice, pricePreview } from '@/lib/price'
 import toast from 'react-hot-toast'
 import { useNavigate, useParams } from 'react-router-dom'
 import { Package, X, ImageIcon, ChevronRight, Info, Loader } from 'lucide-react'
@@ -98,7 +99,11 @@ export default function SellerEditProductPage() {
   const submit = useMutation({
     mutationFn: () => {
       const fd = new FormData()
-      Object.entries(form).forEach(([k, v]) => { if (v) fd.append(k, v) })
+      Object.entries(form).forEach(([k, v]) => {
+        if (!v) return
+        const isPrice = k === 'price' || k === 'discounted_price'
+        fd.append(k, isPrice ? String(parsePrice(v)) : v)
+      })
       newImages.forEach(img => fd.append('images[]', img))
       removeIds.forEach(rid => fd.append('remove_images[]', String(rid)))
       fd.append('_method', 'PUT')
@@ -116,7 +121,8 @@ export default function SellerEditProductPage() {
   })
 
   const totalImages = existingImages.length + newImages.length
-  const isValid = form.name && form.description && form.category_id && form.price && form.stock
+  const isValid = form.name && form.description && form.category_id && parsePrice(form.price) >= 1 && form.stock &&
+    (!form.discounted_price || !Number.isNaN(parsePrice(form.discounted_price)))
 
   if (isLoading) return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 80 }}>
@@ -210,18 +216,20 @@ export default function SellerEditProductPage() {
           <div className="stack-mobile" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 14 }}>
             <div>
               <label style={LABEL}>Satış Fiyatı (₺) *</label>
-              <input className="field" type="number" min="1" step="0.01" value={form.price} onChange={e => set('price', e.target.value)} />
+              <input className="field" type="text" inputMode="decimal" value={form.price} onChange={e => set('price', e.target.value)} />
+              <p style={{ fontSize: 11, color: '#64748b', marginTop: 5 }}>{pricePreview(form.price)}</p>
             </div>
             <div>
               <label style={LABEL}>İndirimli Fiyat (₺)</label>
-              <input className="field" type="number" min="1" step="0.01" value={form.discounted_price} onChange={e => set('discounted_price', e.target.value)} placeholder="İsteğe bağlı" />
+              <input className="field" type="text" inputMode="decimal" value={form.discounted_price} onChange={e => set('discounted_price', e.target.value)} placeholder="İsteğe bağlı" />
+              <p style={{ fontSize: 11, color: '#64748b', marginTop: 5 }}>{pricePreview(form.discounted_price)}</p>
             </div>
             <div>
               <label style={LABEL}>Stok *</label>
               <input className="field" type="number" min="1" value={form.stock} onChange={e => set('stock', e.target.value)} />
             </div>
           </div>
-          {form.discounted_price && Number(form.discounted_price) >= Number(form.price) && (
+          {form.discounted_price && parsePrice(form.discounted_price) >= parsePrice(form.price) && (
             <div style={{ display: 'flex', gap: 8, marginTop: 12, padding: '10px 14px', background: '#fff5f5', borderRadius: 10 }}>
               <Info style={{ width: 14, height: 14, color: '#ef4444', flexShrink: 0, marginTop: 1 }} />
               <p style={{ fontSize: 12, color: '#ef4444' }}>İndirimli fiyat, normal fiyattan düşük olmalıdır.</p>

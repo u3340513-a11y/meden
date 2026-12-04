@@ -1,7 +1,9 @@
 import { useState } from 'react'
-import { useQuery, keepPreviousData } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
+import toast from 'react-hot-toast'
+import { useAuthStore } from '@/stores/authStore'
 import api from '@/lib/api'
-import { Users } from 'lucide-react'
+import { Users, Pencil, Trash2 } from 'lucide-react'
 import type { PaginatedResponse } from '@/types'
 
 const ROLE_MAP: Record<string, { label: string; color: string; bg: string }> = {
@@ -17,8 +19,35 @@ const TH: React.CSSProperties = {
   background: '#f8fafc', borderBottom: '1px solid #e8edf2',
 }
 
+const ACTION: React.CSSProperties = {
+  width: 34, height: 34, border: 'none', borderRadius: 10, cursor: 'pointer',
+  display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+}
+
 export default function UsersPage() {
   const [page, setPage] = useState(1)
+  const [editing, setEditing] = useState<{ id: number; name: string; email: string; phone: string } | null>(null)
+  const qc = useQueryClient()
+  const isSuperAdmin = useAuthStore(s => s.user?.role === 'super_admin')
+
+  const showError = (err: any) => {
+    const errors = err.response?.data?.errors
+    if (errors) Object.values(errors).flat().forEach((m: any) => toast.error(String(m)))
+    else toast.error(err.response?.data?.message || 'İşlem başarısız.')
+  }
+
+  const save = useMutation({
+    mutationFn: ({ id, ...body }: { id: number; name: string; email: string; phone: string }) =>
+      api.patch(`/admin/users/${id}`, body),
+    onSuccess: () => { toast.success('Kullanıcı güncellendi.'); setEditing(null); qc.invalidateQueries({ queryKey: ['admin-users'] }) },
+    onError: showError,
+  })
+
+  const remove = useMutation({
+    mutationFn: (id: number) => api.delete(`/admin/users/${id}`),
+    onSuccess: () => { toast.success('Kullanıcı silindi.'); qc.invalidateQueries({ queryKey: ['admin-users'] }) },
+    onError: showError,
+  })
 
   const { data, isLoading } = useQuery({
     queryKey: ['admin-users', page],
@@ -62,6 +91,7 @@ export default function UsersPage() {
                   <th style={TH}>E-posta</th>
                   <th style={TH}>Rol</th>
                   <th style={TH}>Kayıt Tarihi</th>
+                  {isSuperAdmin && <th style={TH}>İşlemler</th>}
                 </tr>
               </thead>
               <tbody>
@@ -102,6 +132,22 @@ export default function UsersPage() {
                     <td style={{ padding: '14px 16px', fontSize: 13, color: '#64748b' }}>
                       {new Date(user.created_at).toLocaleDateString('tr-TR', { day: '2-digit', month: 'short', year: 'numeric' })}
                     </td>
+                    {isSuperAdmin && (
+                      <td style={{ padding: '14px 16px', whiteSpace: 'nowrap' }}>
+                        <button aria-label={`${user.name} kullanıcısını düzenle`}
+                          onClick={() => setEditing({ id: user.id, name: user.name ?? '', email: user.email ?? '', phone: user.phone ?? '' })}
+                          style={{ ...ACTION, color: '#0F5EA8', background: '#eff6ff' }}>
+                          <Pencil style={{ width: 14, height: 14 }} />
+                        </button>
+                        {user.role !== 'super_admin' && (
+                          <button aria-label={`${user.name} kullanıcısını sil`} disabled={remove.isPending}
+                            onClick={() => { if (window.confirm(`${user.name} silinsin mi? Ürünleri de yayından kalkar.`)) remove.mutate(user.id) }}
+                            style={{ ...ACTION, color: '#dc2626', background: '#fff5f5', marginLeft: 8 }}>
+                            <Trash2 style={{ width: 14, height: 14 }} />
+                          </button>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -130,6 +176,32 @@ export default function UsersPage() {
           </div>
         )}
       </div>
+
+      {editing && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 100, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+          <form className="card" style={{ width: '100%', maxWidth: 420, padding: 28, display: 'flex', flexDirection: 'column', gap: 12 }}
+            onSubmit={e => { e.preventDefault(); save.mutate(editing) }}>
+            <h3 style={{ fontSize: 17, fontWeight: 800, color: '#1a1a2e' }}>Kullanıcıyı Düzenle</h3>
+            {([['name', 'Ad Soyad', 'text'], ['email', 'E-posta', 'email'], ['phone', 'Telefon', 'tel']] as const).map(([key, label, type]) => (
+              <label key={key} style={{ fontSize: 12, fontWeight: 700, color: '#64748b' }}>
+                {label}
+                <input className="field" type={type} required={key !== 'phone'} value={editing[key]}
+                  onChange={e => setEditing({ ...editing, [key]: e.target.value })} style={{ marginTop: 6 }} />
+              </label>
+            ))}
+            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 8 }}>
+              <button type="button" onClick={() => setEditing(null)}
+                style={{ padding: '10px 18px', background: '#f8fafc', border: '1.5px solid #e2e8f0', borderRadius: 10, fontSize: 13, fontWeight: 600, color: '#64748b', cursor: 'pointer' }}>
+                İptal
+              </button>
+              <button type="submit" disabled={save.isPending}
+                style={{ padding: '10px 18px', background: '#0F5EA8', color: '#fff', border: 'none', borderRadius: 10, fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
+                {save.isPending ? 'Kaydediliyor...' : 'Kaydet'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   )
 }

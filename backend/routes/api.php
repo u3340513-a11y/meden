@@ -92,9 +92,9 @@ Route::prefix('v1')->group(function () {
             Route::get('dashboard', [Admin\DashboardController::class, 'index']);
             Route::get('users', [Admin\UserController::class, 'index']);
             Route::get('users/{id}', [Admin\UserController::class, 'show']);
-            Route::patch('users/{id}', [Admin\UserController::class, 'update']);
+            Route::patch('users/{id}', [Admin\UserController::class, 'update'])->middleware('super_admin');
             Route::patch('users/{id}/role', [Admin\UserController::class, 'updateRole'])->middleware('super_admin');
-            Route::delete('users/{id}', [Admin\UserController::class, 'destroy']);
+            Route::delete('users/{id}', [Admin\UserController::class, 'destroy'])->middleware('super_admin');
             Route::get('products', [Admin\ProductController::class, 'index']);
             Route::patch('products/{id}/approve', [Admin\ProductController::class, 'approve']);
             Route::patch('products/{id}/reject', [Admin\ProductController::class, 'reject']);

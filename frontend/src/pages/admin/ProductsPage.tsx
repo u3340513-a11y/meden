@@ -10,6 +10,7 @@ const STATUS_OPTS = [
   { value: 'pending', label: 'Onay Bekleyen' },
   { value: 'approved', label: 'Onaylı' },
   { value: 'rejected', label: 'Reddedilen' },
+  { value: 'deleted', label: 'Silinen' },
 ]
 
 const CONDITION_MAP: Record<string, string> = {
@@ -68,7 +69,7 @@ export default function AdminProductsPage() {
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <Filter style={{ width: 15, height: 15, color: '#94a3b8' }} />
-          <div style={{ display: 'flex', gap: 6 }}>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {STATUS_OPTS.map(o => (
               <button key={o.value} onClick={() => setStatus(o.value)}
                 style={{
@@ -179,7 +180,10 @@ export default function AdminProductsPage() {
                 {status === 'rejected' && (
                   <span style={{ marginRight: 'auto', fontSize: 11, fontWeight: 700, color: '#dc2626', background: '#fff5f5', padding: '5px 12px', borderRadius: 999 }}>✗ Reddedildi</span>
                 )}
-                <button onClick={() => confirmDelete(p.id)}
+                {status === 'deleted' && (
+                  <span style={{ marginRight: 'auto', fontSize: 11, fontWeight: 700, color: '#64748b', background: '#f1f5f9', padding: '5px 12px', borderRadius: 999 }}>🗑 Silinmiş</span>
+                )}
+                {status !== 'deleted' && <button onClick={() => confirmDelete(p.id)}
                   disabled={remove.isPending}
                   aria-label={`${p.name} ürününü sil`}
                   style={{
@@ -189,7 +193,7 @@ export default function AdminProductsPage() {
                     opacity: remove.isPending ? 0.7 : 1,
                   }}>
                   <Trash2 style={{ width: 14, height: 14 }} /> Sil
-                </button>
+                </button>}
               </div>
             </div>
           ))}

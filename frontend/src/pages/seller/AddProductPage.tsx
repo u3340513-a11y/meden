@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import api from '@/lib/api'
+import { parsePrice, pricePreview } from '@/lib/price'
 import toast from 'react-hot-toast'
 import { useNavigate } from 'react-router-dom'
 import { Package, Upload, X, ImageIcon, ChevronRight, Info } from 'lucide-react'
@@ -73,7 +74,11 @@ export default function SellerAddProductPage() {
   const submit = useMutation({
     mutationFn: () => {
       const fd = new FormData()
-      Object.entries(form).forEach(([k, v]) => { if (v) fd.append(k, v) })
+      Object.entries(form).forEach(([k, v]) => {
+        if (!v) return
+        const isPrice = k === 'price' || k === 'discounted_price'
+        fd.append(k, isPrice ? String(parsePrice(v)) : v)
+      })
       images.forEach(img => fd.append('images[]', img))
       return api.post('/seller/products', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
     },
@@ -89,7 +94,8 @@ export default function SellerAddProductPage() {
     },
   })
 
-  const isValid = form.name && form.description && form.category_id && form.price && form.stock && form.condition && images.length > 0
+  const isValid = form.name && form.description && form.category_id && parsePrice(form.price) >= 1 &&
+    (!form.discounted_price || !Number.isNaN(parsePrice(form.discounted_price))) && form.stock && form.condition && images.length > 0
 
   return (
     <div className="animate-fade-in" style={{ maxWidth: 720 }}>
@@ -164,15 +170,17 @@ export default function SellerAddProductPage() {
           <div className="stack-mobile" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 14 }}>
             <div>
               <label style={LABEL}>Satış Fiyatı (₺) *</label>
-              <input className="field" type="number" min="1" step="0.01"
+              <input className="field" type="text" inputMode="decimal"
                 value={form.price} onChange={e => set('price', e.target.value)}
-                placeholder="0.00" />
+                placeholder="Örn: 1500" />
+              <p style={{ fontSize: 11, color: '#64748b', marginTop: 5 }}>{pricePreview(form.price)}</p>
             </div>
             <div>
               <label style={LABEL}>İndirimli Fiyat (₺)</label>
-              <input className="field" type="number" min="1" step="0.01"
+              <input className="field" type="text" inputMode="decimal"
                 value={form.discounted_price} onChange={e => set('discounted_price', e.target.value)}
                 placeholder="İsteğe bağlı" />
+              <p style={{ fontSize: 11, color: '#64748b', marginTop: 5 }}>{pricePreview(form.discounted_price)}</p>
             </div>
             <div>
               <label style={LABEL}>Stok Adedi *</label>
@@ -181,7 +189,7 @@ export default function SellerAddProductPage() {
                 placeholder="1" />
             </div>
           </div>
-          {form.discounted_price && Number(form.discounted_price) >= Number(form.price) && (
+          {form.discounted_price && parsePrice(form.discounted_price) >= parsePrice(form.price) && (
             <div style={{ display: 'flex', gap: 8, marginTop: 12, padding: '10px 14px', background: '#fff5f5', borderRadius: 10 }}>
               <Info style={{ width: 14, height: 14, color: '#ef4444', flexShrink: 0, marginTop: 1 }} />
               <p style={{ fontSize: 12, color: '#ef4444' }}>İndirimli fiyat, normal fiyattan düşük olmalıdır.</p>

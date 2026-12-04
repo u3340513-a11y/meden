@@ -18,7 +18,11 @@ class ProductController extends Controller
     {
         $query = \App\Models\Product::with(['coverImage', 'images', 'seller:id,name', 'category']);
 
-        if ($status = $request->input('status')) {
+        $status = $request->input('status');
+
+        if ($status === 'deleted') {
+            $query->onlyTrashed()->with(['seller' => fn ($q) => $q->withTrashed()->select('id', 'name')]);
+        } elseif ($status) {
             $query->where('status', $status);
         }
 
